@@ -546,12 +546,12 @@
         <section class="stage">
           <canvas id="game"></canvas>
           <div class="keys" id="keys" style="grid-template-columns:1fr">
-            <button style="--c:#a1fff1" data-l="0"><span class="pcLabel">● 4th BEAT / SPACE</span><span class="touchLabel">● TAP / 4th</span></button>
+            <button style="--c:#a1fff1" data-l="0"><span class="pcLabel">● BEAT / SPACE</span><span class="touchLabel">● TAP / BEAT</span></button>
           </div>
           <div class="overlay" id="overlay">
             <div class="tag">SIGNAL DETECTED</div>
             <h2>DOPA<span style="color:#a1fff1">//</span>BEAT</h2>
-            <p>1・2・3・4！ 4拍目だけ押せ。<br>強化を重ね、8階層を突破せよ。</p>
+            <p>数字の下の ↑ が狙う拍。<br>4 → 3 → 2 → 1 → ランダム<br>強化を重ね、8階層を突破せよ。</p>
             <button class="primary" id="start">▶ NORMAL RUN / 8階層</button>
             <button id="endless" style="margin-top:8px">∞ ENDLESS RUN / 無限階層</button>
             <button id="menuMusic" style="margin-top:8px;padding:7px 12px;font-size:12px">♪ BGM再生（音が出ない時）</button>
@@ -568,7 +568,7 @@
           <div id="build" class="muted">強化なし</div>
         </aside>
       </div>
-      <div class="foot">オリジナル自動生成ビート / 4拍目ワンボタン / NORMAL・ENDLESS / ローカルベスト記録</div>
+      <div class="foot">オリジナル自動生成ビート / 4拍に1回のワンボタン / NORMAL・ENDLESS / ローカルベスト記録</div>
     </main>
     <script>
       'use strict';
@@ -717,9 +717,12 @@
 
       function music(t, b) {
         if (b % 2 === 0) {
-          if (b % 8 !== 6) tone(t, 330 * ([1, 1.25, 1.5][(b % 8) / 2]), .12, 'sine', .035);
-          tone(t, b % 8 === 6 ? 200: 145, .16, 'sine', .22, 43);
-          tone(t, b % 8 === 6 ? 1100: 620, .06, 'triangle', .08);
+          const slot = (b % 8) / 2;
+          const target = noteForBar(Math.floor(b / 8)).slot;
+          const strong = slot === target;
+          if (!strong) tone(t, 330 * [1, 1.25, 1.5, 2][slot], .12, 'sine', .035);
+          tone(t, strong ? 200 : 145, .16, 'sine', .22, 43);
+          tone(t, strong ? 1100 : 620, .06, 'triangle', .08);
         }
         if (b % 4 === 2) tone(t, 185, .10, 'triangle', .06, 85);
         tone(t, 1750, .035, 'square', .014, 650);
@@ -880,6 +883,17 @@
         return Math.max(1, Math.ceil(attackDamage(true, run.combo + 1) * 5 - 1e-9))
       }
 
+      // One shared sequence for audio, hit testing and the two-bar preview.
+      function noteForBar(bar) {
+        const first = notes.length ? notes[0].bar : 0;
+        while (first + notes.length <= bar) {
+          const i = first + notes.length;
+          const slot = run.floor <= 4 ? 4 - run.floor : Math.floor(Math.random() * 4);
+          notes.push({bar: i, slot, t: startAt + (4 * i + slot) * run.step, l: 0, done: false});
+        }
+        return notes[bar - first];
+      }
+
       function startFloor() {
         mode = 'play';
         $('overlay').hidden = true;
@@ -894,14 +908,12 @@
         impactAt = - 10;
         milestoneAt = - 10;
         flashes.fill(0);
-        startAt = now() + 1.65;
+        startAt = now() + 4 * run.step;
         run.feverUntil = startAt + run.feverRemaining;
         run.feverRemaining = 0;
         nextSound = startAt;
         beat = 0;
-        for (let i = 0; i < 240; i++) notes.push({
-          t: startAt + (i * 4 + 3) * run.step, l: 0, done: false
-        });
+        noteForBar(1);
         hud()
       }
 
@@ -1211,6 +1223,54 @@
 
       // メイン描画・ゲームループ
 
+      function drawBeatGuide(current, upcoming, active, t) {
+        ctx.save();
+        const compact = H < 290;
+        const top = compact ? 21 : 39;
+        const bw = Math.min(44, (W - 38) / 4);
+        const mint = '#a1fff1';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0c1020ee';
+        ctx.fillRect(0, 0, W, top + 48);
+        ctx.fillStyle = '#ffd86b';
+        ctx.font = 'bold 11px system-ui';
+        ctx.fillText('MAX ' + run.maxCombo, W * .16, 15);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = compact ? '900 12px system-ui' : '900 18px system-ui';
+        ctx.fillText(run.combo + '× COMBO', W / 2, compact ? 15 : 20, W * .37);
+        ctx.fillStyle = mint;
+        ctx.font = '900 13px system-ui';
+        ctx.fillText('NEXT  ' + (upcoming.slot + 1), W * .84, 15);
+        if (!compact) {
+          ctx.fillStyle = '#b6bddd';
+          ctx.font = 'bold 10px system-ui';
+          ctx.fillText(run.floor <= 4 ? 'FIXED' : 'RANDOM', W / 2, 33);
+        }
+        for (let k = 0; k < 4; k++) {
+          const x = W / 2 + (k - 1.5) * (bw + 8);
+          const target = k === current.slot;
+          ctx.fillStyle = active === k ? (target ? mint : '#a58aff') : target ? '#174343' : '#24243d';
+          ctx.fillRect(x - bw / 2, top, bw, 26);
+          ctx.fillStyle = active === k ? '#111525' : target ? mint : '#ccd1e8';
+          ctx.font = '900 16px system-ui';
+          ctx.fillText(k + 1, x, top + 19);
+          if (!target) continue;
+          ctx.fillStyle = active === k ? '#fff' : mint;
+          ctx.beginPath();
+          ctx.moveTo(x, top + 28);
+          ctx.lineTo(x - 8, top + 37);
+          ctx.lineTo(x + 8, top + 37);
+          ctx.fill();
+          ctx.fillRect(x - 2, top + 36, 4, 8);
+        }
+        if (feverActive(t)) {
+          ctx.fillStyle = '#ffd86b';
+          ctx.font = '900 14px system-ui';
+          ctx.fillText('FEVER ' + (run.feverUntil - t).toFixed(1) + 's', W / 2, H - 68);
+        }
+        ctx.restore();
+      }
+
       function frame(ms) {
         if ($('pauseBtn').hidden !== (mode !== 'play')) $('pauseBtn').hidden = mode !== 'play';
         requestAnimationFrame(frame);
@@ -1219,6 +1279,8 @@
         let t = mode === 'pause' ? pausedAt: now(), y = H - 45;
         updateSceneMusic(t);
         if (mode === 'play') {
+          const bar = Math.max(0, Math.floor((t - startAt) / (4 * run.step) + 1e-7));
+          noteForBar(bar + 1);
           while (nextSound < t + .08) {
             music(nextSound, beat++);
             nextSound += run.step / 2
@@ -1230,16 +1292,8 @@
               if (mode !== 'play') break
             }
           }
-          if (mode === 'play' && notes.every(n => n.done)) {
-            if (run.gameMode === 'endless') {
-              let last = notes[notes.length - 1].t;
-              notes = Array.from({
-                length: 240
-              }, (_, i) => ({
-                t: last + (i + 1) * 4 * run.step, l: 0, done: false
-              }));
-            } else finish(false)
-          }
+          // Keep the previous bar until its late window and scheduled audio are past.
+          while (notes.length > 2 && notes[0].done && notes[0].bar < bar - 1) notes.shift();
         }
         ctx.clearRect(0, 0, W, H);
         let cx = W / 2, cy = H * .48, r = Math.min(W, H) * .17;
@@ -1247,8 +1301,12 @@
         ctx.fillRect(0, 0, W, H);
         let pulse = flashes[0] > t;
         let live = mode === 'play' || mode === 'pause', index = live ? Math.floor((t - startAt) / run.step + 1e-7): - 1, active = index < 0 ? - 1: index % 4;
-        let charge = active < 0 ? 0: Math.min(3, active + 1), tier = run ? tierOf(run.combo): 0, accent = live && feverActive(t) ? '#ffd86b': tierColors[tier];
-        if (live && active === 3 && t - impactAt < run.step) charge = 0;
+        const barIndex = Math.max(0, Math.floor(index / 4));
+        const current = live ? noteForBar(barIndex) : null;
+        const upcoming = live ? noteForBar(barIndex + 1) : null;
+        const pending = live && notes.find(n => !n.done);
+        const charge = pending && active >= 0 ? Math.min(3, Math.max(0, 3 - Math.floor((pending.t - t) / run.step + 1e-7))) : 0;
+        let tier = run ? tierOf(run.combo): 0, accent = live && feverActive(t) ? '#ffd86b': tierColors[tier];
         if (live && charge > 0) {
           let halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, r * (1.5 + charge * .3));
           halo.addColorStop(0, accent + '55');
@@ -1296,7 +1354,8 @@
         }
         ctx.fillStyle = accent;
         ctx.font = '900 ' + Math.round(r * (.60 + charge * .10)) + 'px system-ui';
-        ctx.fillText('✦', cx, cy + r * .25);
+        const countIn = live && t < startAt ? Math.ceil((startAt - t) / run.step) : 0;
+        ctx.fillText(countIn || '✦', cx, cy + r * .25);
         if (live) {
           let age = t - impactAt;
           if (age >= 0 && age < .55) {
@@ -1328,26 +1387,7 @@
               ctx.shadowBlur = 0
             }
           }
-          ctx.font = 'bold 10px system-ui';
-          ctx.fillStyle = '#ffd86b';
-          ctx.fillText('MAX COMBO ' + run.maxCombo, cx, 12);
-          ctx.font = '900 24px system-ui';
-          ctx.fillStyle = '#ffffff';
-          ctx.fillText(run.combo + '× COMBO', cx, 34);
-          let bw = Math.min(42, W / 6);
-          for (let k = 0; k < 4; k++) {
-            let bx = cx + (k - 1.5) * (bw + 8);
-            ctx.fillStyle = active === k ? (k === 3 ? '#a1fff1': '#a58aff'): '#24243d';
-            ctx.fillRect(bx - bw / 2, 45, bw, 28);
-            ctx.fillStyle = active === k ? '#111525': (k === 3 ? '#a1fff1': '#aeb4d0');
-            ctx.font = '900 16px system-ui';
-            ctx.fillText(k + 1, bx, 65)
-          }
-          if (feverActive(t)) {
-            ctx.font = '900 20px system-ui';
-            ctx.fillStyle = '#ffd86b';
-            ctx.fillText('✦ FEVER  ' + Math.max(0, run.feverUntil - t).toFixed(1) + 's ✦', cx, 95);
-          }
+          // Draw the beat guide last so effects never hide the target.
           ctx.font = '900 12px system-ui';
           ctx.fillStyle = accent;
           ctx.fillText(tierNames[tier] + ' / ATK ×' + (1 + run.combo * run.chain).toFixed(2) + ' / FEVER ' + Math.round(run.feverChance * 100) + '%', cx, H - 48);
@@ -1364,7 +1404,7 @@
           else {
             ctx.font = 'bold 12px system-ui';
             ctx.fillStyle = '#9299bb';
-            ctx.fillText('1・2・3・4！ 4拍目で押す', cx, H - 24)
+            ctx.fillText('↑ の拍で1回押す  /  1小節に1回', cx, H - 24)
           }
         }
         for (let p of particles) {
@@ -1378,6 +1418,7 @@
         }
         ctx.globalAlpha = 1;
         particles = particles.filter(p => p.life > 0);
+        if (live) drawBeatGuide(current, upcoming, active, t);
         document.querySelectorAll('[data-l]').forEach(b => b.classList.toggle('active', flashes[ + b.dataset.l] > t));
       }
       requestAnimationFrame(frame);
