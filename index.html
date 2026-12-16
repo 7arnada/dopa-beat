@@ -551,7 +551,7 @@
           <div class="overlay" id="overlay">
             <div class="tag">SIGNAL DETECTED</div>
             <h2>DOPA<span style="color:#a1fff1">//</span>BEAT</h2>
-            <p>数字の下の ↑ が狙う拍。<br>4 → 3 → 2 → 1 → ランダム<br>強化を重ね、8階層を突破せよ。</p>
+            <p>数字の下の ↑ が狙う拍。<br>NORMAL：4 → 3 → 2 → 1 → ランダム<br>ENDLESS：最初からランダム</p>
             <button class="primary" id="start">▶ NORMAL RUN / 8階層</button>
             <button id="endless" style="margin-top:8px">∞ ENDLESS RUN / 無限階層</button>
             <button id="menuMusic" style="margin-top:8px;padding:7px 12px;font-size:12px">♪ BGM再生（音が出ない時）</button>
@@ -884,11 +884,15 @@
       }
 
       // One shared sequence for audio, hit testing and the two-bar preview.
+      function usesFixedBeat() {
+        return run.gameMode === 'normal' && run.floor <= 4;
+      }
+
       function noteForBar(bar) {
         const first = notes.length ? notes[0].bar : 0;
         while (first + notes.length <= bar) {
           const i = first + notes.length;
-          const slot = run.floor <= 4 ? 4 - run.floor : Math.floor(Math.random() * 4);
+          const slot = usesFixedBeat() ? 4 - run.floor : Math.floor(Math.random() * 4);
           notes.push({bar: i, slot, t: startAt + (4 * i + slot) * run.step, l: 0, done: false});
         }
         return notes[bar - first];
@@ -897,7 +901,7 @@
       function startFloor() {
         mode = 'play';
         $('overlay').hidden = true;
-        run.bpm = Math.min(180, 124 + 6 * (run.floor - 1));
+        run.bpm = Math.min(180, 124 + 3 * (run.floor - 1));
         run.step = 60 / run.bpm;
         run.enemyMax = enemyHPForFloor();
         run.enemyHP = run.enemyMax;
@@ -1244,7 +1248,7 @@
         if (!compact) {
           ctx.fillStyle = '#b6bddd';
           ctx.font = 'bold 10px system-ui';
-          ctx.fillText(run.floor <= 4 ? 'FIXED' : 'RANDOM', W / 2, 33);
+          ctx.fillText(usesFixedBeat() ? 'FIXED' : 'RANDOM', W / 2, 33);
         }
         for (let k = 0; k < 4; k++) {
           const x = W / 2 + (k - 1.5) * (bw + 8);
