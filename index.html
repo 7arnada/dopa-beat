@@ -418,33 +418,12 @@
         font-variant-numeric: tabular-nums
       }
 
-      .share-actions {
-        display: flex;
-        gap: 6px;
-        justify-content: center;
-        margin-bottom: 6px
-      }
-
-      .share-actions a {
-        display: inline-flex;
-        align-items: center;
-        min-height: 40px;
-        background: #171b32;
-        color: inherit;
-        text-decoration: none;
-        border: 1px solid #41466c;
-        border-radius: 10px;
-        touch-action: manipulation;
-      }
-      .share-actions a:hover, .share-actions a:focus-visible { border-color: #a1fff1 }
-      .share-actions #shareX { background: #edf0ff; color: #101525; font-weight: 800 }
-      .share-actions button, .share-actions a {
-        font-size: 12px;
-        padding: 8px 10px
-      }
-
-      .share-actions {
-        flex-wrap: wrap
+      #shareResult {
+        min-height: 44px;
+        width: min(100%, 240px);
+        font-weight: 800;
+        border-color: #a1fff1;
+        color: #a1fff1;
       }
 
       #sharePreview {
@@ -1188,32 +1167,42 @@
         } catch {}
         if (run.gameMode === 'normal') best = modeBest;
         const imageData = makeResultImage(modeBest), imageBlob = resultImageBlob(imageData), caption = shareCaption();
-        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><div class="share-actions"><button id="shareResult">共有</button><a id="shareX" target="_blank" rel="noopener noreferrer">Xで共有</a></div><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
-        $('shareResult').onclick = async() => { 
-            if (navigator.share && matchMedia('(pointer:coarse), (max-width:720px)').matches) {
-              try {
-                const files = [new File([imageBlob], 'dopa-beat.png', {type:'image/png'})];
-                await navigator.share(navigator.canShare?.({files}) ? {files,text:caption} : {text:caption});
+        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><button id="shareResult">共有</button><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
+        const share = $('shareResult'), status = $('shareStatus');
+        share.onclick = async () => {
+          share.disabled = true;
+          status.textContent = '';
+          try {
+            if (navigator.share) {
+              const files = [new File([imageBlob], 'dopa-beat.png', {type: 'image/png'})];
+              const payload = {files, text: caption};
+              if (!navigator.canShare || navigator.canShare(payload)) {
+                await navigator.share(payload);
                 return;
-              } catch (err) { if (err.name === 'AbortError') return; }
+              }
+              if (navigator.canShare({files})) {
+                await navigator.share({files});
+                return;
+              }
+              if (matchMedia('(pointer:coarse), (max-width:720px)').matches && navigator.canShare({text: caption})) {
+                await navigator.share({text: caption});
+                return;
+              }
             }
-          $('shareStatus').textContent = await copyResultImage(imageBlob, imageData, caption) ? '結果をコピーしました。': '画像を右クリックまたは長押ししてコピーしてください。'
+            status.textContent = await copyResultImage(imageBlob, imageData, caption)
+              ? '結果をコピーしました。'
+              : '画像を右クリックまたは長押ししてコピーしてください。';
+          } catch (err) {
+            if (err.name !== 'AbortError' && share.isConnected) {
+              const preview = $('sharePreview');
+              preview.src = imageData;
+              preview.hidden = false;
+              status.textContent = '共有できませんでした。画像を長押しまたは右クリックしてコピーしてください。';
+            }
+          } finally {
+            share.disabled = false;
+          }
         };
-        // Use a real link so opening X never waits on clipboard permissions.
-        const intent = new URL('https://x.com/intent/tweet');
-        intent.searchParams.set('text', caption);
-        $('shareX').href = intent.href;
-        const status = $('shareStatus');
-        status.textContent = 'Xで共有すると結果画像をコピーします。投稿欄に貼り付けてください。';
-        $('shareX').addEventListener('click', () => {
-          // Start the PNG write in the click gesture. Let the link navigate immediately.
-          status.textContent = '結果画像をコピー中…';
-          copyResultImage(imageBlob, imageData).then(copied => {
-            status.textContent = copied
-              ? '画像をコピーしました。Xの投稿欄に貼り付けてください。'
-              : '自動コピーできませんでした。画像を長押しまたは右クリックしてコピーしてください。';
-          });
-        });
         $('retry').onclick = () => begin(run.gameMode);
         $('modes').onclick = showMenu
       }
