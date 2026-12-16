@@ -564,7 +564,7 @@
           <div class="overlay" id="overlay">
             <div class="tag">SIGNAL DETECTED</div>
             <h2>DOPA<span style="color:#a1fff1">//</span>BEAT</h2>
-            <p><b style="color:#a1fff1">↑ 今の拍</b>　<span style="color:#b3b6c1">↑ 次の拍</span><br>NORMAL：8層撃破でクリア！<br>ENDLESS：最初からランダム</p>
+            <p><b style="color:#a1fff1">↑ 今の拍</b>　<span style="color:#b3b6c1">↑ 次の拍</span><br>NORMAL：8層撃破でクリア！<br>ENDLESS：無限につづくヨ</p>
             <button class="primary" id="start">▶ NORMAL RUN / 8階層</button>
             <button id="endless" style="margin-top:8px">∞ ENDLESS RUN / 無限階層</button>
             <button id="menuMusic" style="margin-top:8px;padding:7px 12px;font-size:12px">♪ BGM再生（音が出ない時）</button>
@@ -1147,6 +1147,7 @@
       }
 
       async function copyResultImage(blob, imageData, caption = '') {
+        const img = $('sharePreview');
         try {
           if (navigator.clipboard && navigator.clipboard.write && typeof ClipboardItem !== 'undefined') {
             const data = {
@@ -1164,7 +1165,7 @@
             return true
           }
         } catch {}
-        const img = $('sharePreview');
+
         img.src = imageData;
         img.hidden = false;
         return false;
@@ -1187,7 +1188,7 @@
         } catch {}
         if (run.gameMode === 'normal') best = modeBest;
         const imageData = makeResultImage(modeBest), imageBlob = resultImageBlob(imageData), caption = shareCaption();
-        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><div class="share-actions"><button id="shareResult">共有</button><a id="shareX" target="_blank" rel="noopener noreferrer">Xで共有</a><a id="saveResult" download="dopa-beat.png">画像保存</a></div><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
+        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><div class="share-actions"><button id="shareResult">共有</button><a id="shareX" target="_blank" rel="noopener noreferrer">Xで共有</a></div><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
         $('shareResult').onclick = async() => { 
             if (navigator.share && matchMedia('(pointer:coarse), (max-width:720px)').matches) {
               try {
@@ -1202,8 +1203,17 @@
         const intent = new URL('https://x.com/intent/tweet');
         intent.searchParams.set('text', caption);
         $('shareX').href = intent.href;
-        $('saveResult').href = imageData;
-        $('shareStatus').textContent = 'Xに画像も載せる場合は、画像保存後に添付してください。';
+        const status = $('shareStatus');
+        status.textContent = 'Xで共有すると結果画像をコピーします。投稿欄に貼り付けてください。';
+        $('shareX').addEventListener('click', () => {
+          // Start the PNG write in the click gesture. Let the link navigate immediately.
+          status.textContent = '結果画像をコピー中…';
+          copyResultImage(imageBlob, imageData).then(copied => {
+            status.textContent = copied
+              ? '画像をコピーしました。Xの投稿欄に貼り付けてください。'
+              : '自動コピーできませんでした。画像を長押しまたは右クリックしてコピーしてください。';
+          });
+        });
         $('retry').onclick = () => begin(run.gameMode);
         $('modes').onclick = showMenu
       }
