@@ -425,7 +425,20 @@
         margin-bottom: 6px
       }
 
-      .share-actions button {
+      .share-actions a {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        background: #171b32;
+        color: inherit;
+        text-decoration: none;
+        border: 1px solid #41466c;
+        border-radius: 10px;
+        touch-action: manipulation;
+      }
+      .share-actions a:hover, .share-actions a:focus-visible { border-color: #a1fff1 }
+      .share-actions #shareX { background: #edf0ff; color: #101525; font-weight: 800 }
+      .share-actions button, .share-actions a {
         font-size: 12px;
         padding: 8px 10px
       }
@@ -551,7 +564,7 @@
           <div class="overlay" id="overlay">
             <div class="tag">SIGNAL DETECTED</div>
             <h2>DOPA<span style="color:#a1fff1">//</span>BEAT</h2>
-            <p>数字の下の ↑ が狙う拍。<br>NORMAL：4 → 3 → 2 → 1 → ランダム<br>ENDLESS：最初からランダム</p>
+            <p><b style="color:#a1fff1">↑ 今の拍</b>　<span style="color:#b3b6c1">↑ 次の拍</span><br>NORMAL：8層撃破でクリア！<br>ENDLESS：最初からランダム</p>
             <button class="primary" id="start">▶ NORMAL RUN / 8階層</button>
             <button id="endless" style="margin-top:8px">∞ ENDLESS RUN / 無限階層</button>
             <button id="menuMusic" style="margin-top:8px;padding:7px 12px;font-size:12px">♪ BGM再生（音が出ない時）</button>
@@ -1130,7 +1143,7 @@
       }
 
       function shareCaption() {
-        return 'DOPA//BEAT [' + (run.gameMode === 'endless' ? 'ENDLESS': 'NORMAL') + ']\n' + run.floor + 'ステージまで到達！\n#DOPABEAT'
+        return 'DOPA//BEAT [' + (run.gameMode === 'endless' ? 'ENDLESS': 'NORMAL') + ']\n' + run.floor + 'ステージまで到達！\nSCORE ' + run.score.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '\nhttps://7arnada.github.io/dopa-beat/\n#DOPABEAT'
       }
 
       async function copyResultImage(blob, imageData, caption = '') {
@@ -1174,7 +1187,7 @@
         } catch {}
         if (run.gameMode === 'normal') best = modeBest;
         const imageData = makeResultImage(modeBest), imageBlob = resultImageBlob(imageData), caption = shareCaption();
-        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><div class="share-actions"><button id="shareResult">共有</button><button id="shareX">Xで共有</button></div><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
+        overlay('<div class="tag">' + (win ? 'ALL FLOORS CLEARED': 'SIGNAL LOST') + '</div><h2>' + (win ? 'RUN CLEAR!': 'GAME OVER') + '</h2><div class="result-floor"><small>FLOORS CLEARED</small><strong>' + run.cleared + (run.gameMode === 'endless' ? '': ' / 8') + '</strong></div><p>SCORE <b>' + run.score.toLocaleString() + '</b><br>BEST ' + modeBest.toLocaleString() + ' / MAX COMBO ' + run.maxCombo + '<br>HIT ' + run.hits + ' / MISS ' + run.misses + ' / FEVER ' + run.fevers + '</p><div class="share-actions"><button id="shareResult">共有</button><a id="shareX" target="_blank" rel="noopener noreferrer">Xで共有</a><a id="saveResult" download="dopa-beat.png">画像保存</a></div><img id="sharePreview" alt="共有用結果画像" hidden><small id="shareStatus" aria-live="polite"></small><button class="primary" id="retry">↻ RETRY SAME MODE</button><button id="modes" style="margin-top:8px">MODE SELECT</button>');
         $('shareResult').onclick = async() => { 
             if (navigator.share && matchMedia('(pointer:coarse), (max-width:720px)').matches) {
               try {
@@ -1183,13 +1196,14 @@
                 return;
               } catch (err) { if (err.name === 'AbortError') return; }
             }
-          $('shareStatus').textContent = await copyResultImage(imageBlob, imageData, caption) ? '': '画像を右クリックまたは長押ししてコピーしてください。'
+          $('shareStatus').textContent = await copyResultImage(imageBlob, imageData, caption) ? '結果をコピーしました。': '画像を右クリックまたは長押ししてコピーしてください。'
         };
-        $('shareX').onclick = async() => {
-          const copied = await copyResultImage(imageBlob, imageData);
-          $('shareStatus').textContent = copied ? '': '画像を右クリック・長押しでコピーしてXに貼り付けてください。';
-          window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(caption), '_blank', 'noopener,noreferrer');
-        };
+        // Use a real link so opening X never waits on clipboard permissions.
+        const intent = new URL('https://x.com/intent/tweet');
+        intent.searchParams.set('text', caption);
+        $('shareX').href = intent.href;
+        $('saveResult').href = imageData;
+        $('shareStatus').textContent = 'Xに画像も載せる場合は、画像保存後に添付してください。';
         $('retry').onclick = () => begin(run.gameMode);
         $('modes').onclick = showMenu
       }
@@ -1227,6 +1241,25 @@
 
       // メイン描画・ゲームループ
 
+      function drawBeatArrow(x, y, size, color, glow = false) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size, size);
+        ctx.fillStyle = color;
+        if (glow) {
+          ctx.shadowColor = '#68ffdf';
+          ctx.shadowBlur = 9;
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        for (const [dx, dy] of [[-9, 9], [-2.5, 9], [-2.5, 17], [2.5, 17], [2.5, 9], [9, 9]]) {
+          ctx.lineTo(dx, dy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
       function drawBeatGuide(current, upcoming, active, t) {
         ctx.save();
         const compact = H < 290;
@@ -1235,7 +1268,7 @@
         const mint = '#a1fff1';
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0c1020ee';
-        ctx.fillRect(0, 0, W, top + 48);
+        ctx.fillRect(0, 0, W, top + (current.slot === upcoming.slot ? 63 : 48));
         ctx.fillStyle = '#ffd86b';
         ctx.font = 'bold 11px system-ui';
         ctx.fillText('MAX ' + run.maxCombo, W * .16, 15);
@@ -1258,14 +1291,12 @@
           ctx.fillStyle = active === k ? '#111525' : target ? mint : '#ccd1e8';
           ctx.font = '900 16px system-ui';
           ctx.fillText(k + 1, x, top + 19);
-          if (!target) continue;
-          ctx.fillStyle = active === k ? '#fff' : mint;
-          ctx.beginPath();
-          ctx.moveTo(x, top + 28);
-          ctx.lineTo(x - 8, top + 37);
-          ctx.lineTo(x + 8, top + 37);
-          ctx.fill();
-          ctx.fillRect(x - 2, top + 36, 4, 8);
+          if (target) {
+            drawBeatArrow(x, top + 28, 1, current.done ? '#508b86' : mint, !current.done);
+          }
+          if (k === upcoming.slot) {
+            drawBeatArrow(x, top + (target ? 48 : 31), .76, '#b3b6c1');
+          }
         }
         if (feverActive(t)) {
           ctx.fillStyle = '#ffd86b';
@@ -1408,7 +1439,7 @@
           else {
             ctx.font = 'bold 12px system-ui';
             ctx.fillStyle = '#9299bb';
-            ctx.fillText('↑ の拍で1回押す  /  1小節に1回', cx, H - 24)
+            ctx.fillText('ミントの ↑ で押す  /  グレーは次の拍', cx, H - 24)
           }
         }
         for (let p of particles) {
